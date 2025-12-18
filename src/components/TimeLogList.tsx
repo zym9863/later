@@ -1,8 +1,9 @@
-import { useState, useEffect } from 'react';
-import { FiPlus, FiBookOpen, FiInbox } from 'react-icons/fi';
+import { useState, useEffect, useCallback } from 'react';
+import { FiPlus, FiBookOpen, FiInbox, FiSearch } from 'react-icons/fi';
 import { TimeLogEntry as TimeLogEntryType } from '../types';
 import { TimeLogEntry } from './TimeLogEntry';
 import { getAllEntries, deleteEntry } from '../utils/storage';
+import { debounce } from '../utils/helpers';
 import './TimeLogList.css';
 
 interface TimeLogListProps {
@@ -14,6 +15,8 @@ interface TimeLogListProps {
 export function TimeLogList({ onEdit, onView, onCreateNew }: TimeLogListProps) {
   const [entries, setEntries] = useState<TimeLogEntryType[]>([]);
   const [loading, setLoading] = useState(true);
+  const [searchTerm, setSearchTerm] = useState('');
+  const [filteredEntries, setFilteredEntries] = useState<TimeLogEntryType[]>([]);
 
   // Load entries when component mounts
   useEffect(() => {
@@ -27,11 +30,36 @@ export function TimeLogList({ onEdit, onView, onCreateNew }: TimeLogListProps) {
       // Sort by date, newest first
       loadedEntries.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
       setEntries(loadedEntries);
+      setFilteredEntries(loadedEntries);
     } catch (error) {
       console.error('Failed to load entries:', error);
     } finally {
       setLoading(false);
     }
+  };
+
+  // Debounced search handler
+  const handleSearch = useCallback(
+    debounce((term: string) => {
+      if (!term.trim()) {
+        setFilteredEntries(entries);
+        return;
+      }
+
+      const filtered = entries.filter(entry =>
+        entry.title.toLowerCase().includes(term.toLowerCase()) ||
+        entry.content.toLowerCase().includes(term.toLowerCase())
+      );
+      setFilteredEntries(filtered);
+    }, 300),
+    [entries]
+  );
+
+  // Update search term and trigger debounced search
+  const handleSearchChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const term = e.target.value;
+    setSearchTerm(term);
+    handleSearch(term);
   };
 
   const handleDelete = (id: string) => {
@@ -65,14 +93,31 @@ export function TimeLogList({ onEdit, onView, onCreateNew }: TimeLogListProps) {
         </button>
       </div>
 
-      {entries.length === 0 ? (
+      {/* Search Input */}
+      <div className="search-container">
+        <FiSearch className="search-icon" />
+        <input
+          type="text"
+          className="search-input"
+          placeholder="搜索记录..."
+          value={searchTerm}
+          onChange={handleSearchChange}
+        />
+      </div>
+
+      {/* Entries Display */}
+      {filteredEntries.length === 0 ? (
         <div className="no-entries">
           <FiInbox className="empty-icon" />
-          <p>还没有记录，点击"新建记录"开始记录你的时光吧！</p>
+          {searchTerm.trim() ? (
+            <p>未找到相关记录。请尝试其他关键词。</p>
+          ) : (
+            <p>还没有记录，点击"新建记录"开始记录你的时光吧！</p>
+          )}
         </div>
       ) : (
         <div className="entries-container">
-          {entries.map(entry => (
+          {filteredEntries.map(entry => (
             <TimeLogEntry
               key={entry.id}
               entry={entry}
